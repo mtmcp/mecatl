@@ -88,6 +88,39 @@ type Message struct {
 	// UserPromptProvenance is explicit positive/non-principal provenance for a
 	// user-role message. Unknown is deliberately not treated as principal authority.
 	UserPromptProvenance UserPromptProvenance
+	// MediaWithheld marks media (Parts or ToolResult.Parts) the provider rejected.
+	// Requests replace it with a text placeholder; the recorded media stays for
+	// display and audit.
+	MediaWithheld bool
+}
+
+// WithholdRejectedMedia marks every media-carrying message after the last
+// assistant message, which are the inputs of the failed turn and any earlier
+// turns that also failed before a reply. It returns a new slice when anything
+// changed, leaving msgs untouched.
+func WithholdRejectedMedia(msgs []Message) ([]Message, bool) {
+	start := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == RoleAssistant {
+			start = i + 1
+			break
+		}
+	}
+	var out []Message
+	for i := start; i < len(msgs); i++ {
+		m := msgs[i]
+		if m.MediaWithheld || (len(m.Parts) == 0 && (m.ToolResult == nil || len(m.ToolResult.Parts) == 0)) {
+			continue
+		}
+		if out == nil {
+			out = CloneMessages(msgs)
+		}
+		out[i].MediaWithheld = true
+	}
+	if out == nil {
+		return msgs, false
+	}
+	return out, true
 }
 
 // NewUserMessage constructs a user-role message.

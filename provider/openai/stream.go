@@ -495,6 +495,16 @@ func (e *responseStreamError) RetryDisposition() session.RetryDisposition {
 	return session.RetryDispositionUnknown
 }
 
+// ContentRejected implements port.ContentRejectionError.
+func (e *responseStreamError) ContentRejected() bool {
+	overflow := e.paramOverflow || isContextOverflowMessage(e.msg) || isContextOverflowMessage(e.metadata.providerCode) || e.metadata.providerCode == "context_length_exceeded"
+	return contentRejectedStatus(e.status) && !overflow
+}
+
+func contentRejectedStatus(code int) bool {
+	return code == 400 || code == 413 || code == 415 || code == 422
+}
+
 var retryAfterHorizon = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
 
 func parseRetryAfter(header http.Header, received time.Time) (time.Time, bool) {
